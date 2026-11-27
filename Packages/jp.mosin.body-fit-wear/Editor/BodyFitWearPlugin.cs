@@ -20,7 +20,7 @@ namespace BodyFitWear.Editor
     public class BodyFitWearPlugin : Plugin<BodyFitWearPlugin>
     {
         public override string QualifiedName => "jp.mosin.body-fit-wear";
-        public override string DisplayName => "Body Fit Wear";
+        public override string DisplayName => "インナー生成【乳隠し】";
 
         protected override void Configure()
         {
@@ -37,11 +37,11 @@ namespace BodyFitWear.Editor
         static void Generate(BodyFitTop c)
         {
             var r = TopMeshBuilder.Build(c, true);
-            foreach (var w in r.warnings) Debug.LogWarning($"[BodyFitWear] {c.name}: {w}", c);
+            foreach (var w in r.warnings) Debug.LogWarning($"[インナー生成【乳隠し】] {c.name}: {w}", c);
             if (r.mesh == null) return;
             if (c.GetComponent<Renderer>() != null)
             {
-                Debug.LogWarning($"[BodyFitWear] {c.name}: Renderer が既にある GameObject のため未生成", c);
+                Debug.LogWarning($"[インナー生成【乳隠し】] {c.name}: Renderer が既にある GameObject のため未生成", c);
                 return;
             }
             var smr = c.gameObject.AddComponent<SkinnedMeshRenderer>();
@@ -70,7 +70,7 @@ namespace BodyFitWear.Editor
                 }
             }
 #endif
-            Debug.Log($"[BodyFitWear] {c.name}: 生成（頂点 {r.mesh.vertexCount}、シェイプキー {r.shapeNames.Count}）", c);
+            Debug.Log($"[インナー生成【乳隠し】] {c.name}: 生成（頂点 {r.mesh.vertexCount}、シェイプキー {r.shapeNames.Count}）", c);
         }
 
 #if BFW_MA

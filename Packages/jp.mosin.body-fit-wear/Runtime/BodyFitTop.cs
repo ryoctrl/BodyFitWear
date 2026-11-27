@@ -29,7 +29,7 @@ namespace BodyFitWear
     /// 編集中はシーンにプレビューを出し、アップロード時（と Play Mode）に NDMF でメッシュを作ってこのコンポーネントを消す。
     /// </summary>
     [DisallowMultipleComponent]
-    [AddComponentMenu("Body Fit Wear/タンクトップ")]
+    [AddComponentMenu("インナー生成【乳隠し】/タンクトップ")]
     public class BodyFitTop : MonoBehaviour, VRC.SDKBase.IEditorOnly
     {
         [Tooltip("元にする素体のメッシュ。未指定時は胸・背中のボーンのウェイトが最も多いメッシュ")]
