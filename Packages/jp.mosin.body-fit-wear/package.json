@@ -1,0 +1,16 @@
+{
+  "name": "jp.mosin.body-fit-wear",
+  "displayName": "Body Fit Wear（素体から作る服）",
+  "version": "0.1.0",
+  "unity": "2022.3",
+  "description": "アバターの素体のメッシュから、体に沿って動く服（タンクトップ）のメッシュをアップロード時に作る Unity エディターのツールです。",
+  "author": {
+    "name": "ryoctrl",
+    "url": "https://github.com/ryoctrl"
+  },
+  "license": "MIT",
+  "vpmDependencies": {
+    "com.vrchat.avatars": ">=3.7.0",
+    "nadena.dev.ndmf": ">=1.13.0"
+  }
+}
