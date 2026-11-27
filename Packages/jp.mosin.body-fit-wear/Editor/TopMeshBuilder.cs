@@ -16,6 +16,10 @@ namespace BodyFitWear.Editor
         public List<string> shapeNames = new List<string>();
         public List<float> shapeWeights = new List<float>();
         public List<string> warnings = new List<string>();
+        /// <summary>縁取りのサブメッシュ（1 番）がある</summary>
+        public bool hasBinding;
+        /// <summary>UV の 1 の長さ（m）。胴の平均の周の長さ</summary>
+        public float uvMeters = 1f;
     }
 
     /// <summary>
@@ -397,83 +401,186 @@ namespace BodyFitWear.Editor
                 else if (gSide[i] < 0) th = -Mathf.PI;
                 uv[i] = new Vector2(th / (2 * Mathf.PI) + 0.5f, (q.y - lm.hemY) / (2 * Mathf.PI * lm.rAvg));
             }
+            res.uvMeters = 2 * Mathf.PI * lm.rAvg;
+
+            // 頂点の属性（縁取りの境目で三角形を切ると増える）
+            var vPos = new List<Vector3>(shape.pos);
+            var vRest = new List<Vector3>(rest);
+            var vNrm = new List<Vector3>(shape.nrm);
+            var vUV = new List<Vector2>(uv);
+            var vW = new List<BoneWeight>(finalW);
+            var vY = Q.Select(q => q.y).ToList();
+            var vKey = gSrc.Select(s => s.key).ToList();
+            // 範囲の線（首回り・袖ぐり・裾）の上の頂点。素体の部品の境目や UV の継ぎ目にできる縁と分けるため
+            // （切り取りで作った頂点の名前は "c…"、それを背中の中心で分けた頂点は "sc…|c…"）
+            bool OnCut(string key) => key.StartsWith("c") || (key.StartsWith("sc") && key.Contains("|c"));
+            var vCut = gSrc.Select(s => OnCut(s.key)).ToList();
+            var vD = shapeDeltas.Select(d => new List<Vector3>(d)).ToList();
+            var mainTri = new List<int>(tri3);
+            var bindTri = new List<int>();
+
+            // 背中の中心で分けた頂点は同じ辺として数える
+            string EK(int a, int b) { var ka = vKey[a]; var kb = vKey[b]; return string.CompareOrdinal(ka, kb) < 0 ? ka + "#" + kb : kb + "#" + ka; }
+            List<(int a, int b, int o)> BoundaryEdges(params List<int>[] lists)
+            {
+                var count = new Dictionary<string, int>();
+                foreach (var tl in lists)
+                    for (int t = 0; t < tl.Count; t += 3)
+                        for (int k = 0; k < 3; k++)
+                        {
+                            var key = EK(tl[t + k], tl[t + (k + 1) % 3]);
+                            count[key] = count.TryGetValue(key, out var x) ? x + 1 : 1;
+                        }
+                var r = new List<(int, int, int)>();
+                foreach (var tl in lists)
+                    for (int t = 0; t < tl.Count; t += 3)
+                        for (int k = 0; k < 3; k++)
+                        {
+                            int a = tl[t + k], b = tl[t + (k + 1) % 3];
+                            if (count[EK(a, b)] == 1 && vCut[a] && vCut[b]) r.Add((a, b, tl[t + (k + 2) % 3]));
+                        }
+                return r;
+            }
+            float hemTol = 0.004f * lm.H;
+            bool IsBindingEdge(int a, int b) => c.binding && (c.bindingHem || Mathf.Abs(vY[a] - lm.hemY) > hemTol || Mathf.Abs(vY[b] - lm.hemY) > hemTol);
+
+            // --- 縁取り: 縁からの距離が幅より近い所を別のサブメッシュにする ---
+            float bindW = c.bindingWidth * 0.001f;
+            if (c.binding && bindW > 0)
+            {
+                var segs = new List<(Vector3 p, Vector3 e, float ee)>();
+                foreach (var (a, b, _) in BoundaryEdges(mainTri))
+                {
+                    if (!IsBindingEdge(a, b)) continue;
+                    var e = vPos[b] - vPos[a];
+                    segs.Add((vPos[a], e, Mathf.Max(e.sqrMagnitude, 1e-12f)));
+                }
+                if (segs.Count > 0)
+                {
+                    int nBase = vPos.Count;
+                    var f = new float[nBase];
+                    for (int i = 0; i < nBase; i++)
+                    {
+                        var p = vPos[i];
+                        float best = float.MaxValue;
+                        foreach (var (sp, e, ee) in segs)
+                        {
+                            float t = Mathf.Clamp01(Vector3.Dot(p - sp, e) / ee);
+                            best = Mathf.Min(best, (sp + e * t - p).sqrMagnitude);
+                        }
+                        f[i] = Mathf.Sqrt(best) - bindW;
+                    }
+                    var cut = new Dictionary<long, int>();
+                    int Cut(int i, int j)
+                    {
+                        int lo = Math.Min(i, j), hi = Math.Max(i, j);
+                        long key = (long)lo * nBase + hi;
+                        if (cut.TryGetValue(key, out var k)) return k;
+                        float t = f[lo] / (f[lo] - f[hi]);
+                        k = vPos.Count;
+                        vPos.Add(Vector3.Lerp(vPos[lo], vPos[hi], t));
+                        vRest.Add(Vector3.Lerp(vRest[lo], vRest[hi], t));
+                        vNrm.Add(Vector3.Lerp(vNrm[lo], vNrm[hi], t).normalized);
+                        vUV.Add(Vector2.Lerp(vUV[lo], vUV[hi], t));
+                        vY.Add(Mathf.Lerp(vY[lo], vY[hi], t));
+                        var d = new Dictionary<int, float>();
+                        AddWeights(d, vW[lo], 1 - t);
+                        AddWeights(d, vW[hi], t);
+                        vW.Add(ToBoneWeight(d));
+                        vKey.Add("b" + EK(lo, hi));
+                        vCut.Add(false);
+                        foreach (var dl in vD) dl.Add(Vector3.Lerp(dl[lo], dl[hi], t));
+                        cut[key] = k;
+                        return k;
+                    }
+                    var newMain = new List<int>();
+                    var poly = new List<int>(4);
+                    for (int t = 0; t < mainTri.Count; t += 3)
+                    {
+                        for (int side = 0; side < 2; side++)
+                        {
+                            // side 0 = 本体（距離が幅以上）、1 = 縁取り
+                            poly.Clear();
+                            for (int k = 0; k < 3; k++)
+                            {
+                                int i0 = mainTri[t + k], i1 = mainTri[t + (k + 1) % 3];
+                                bool in0 = (f[i0] >= 0) == (side == 0), in1 = (f[i1] >= 0) == (side == 0);
+                                if (in0) poly.Add(i0);
+                                if (in0 != in1) poly.Add(Cut(i0, i1));
+                            }
+                            var dst = side == 0 ? newMain : bindTri;
+                            for (int k = 1; k + 1 < poly.Count; k++)
+                            {
+                                if (poly[0] == poly[k] || poly[k] == poly[k + 1] || poly[0] == poly[k + 1]) continue;
+                                dst.Add(poly[0]); dst.Add(poly[k]); dst.Add(poly[k + 1]);
+                            }
+                        }
+                    }
+                    mainTri = newMain;
+                }
+            }
 
             // --- 縁の厚み ---
-            var outPos = new List<Vector3>(rest);
-            var outNrm = new List<Vector3>(shape.nrm);
-            var outUV = new List<Vector2>(uv);
-            var outW = new List<BoneWeight>(finalW);
-            var outTri = new List<int>(tri3);
-            var parentOf = new List<int>(Enumerable.Range(0, nG));
             float thick = c.edgeThickness * 0.001f;
             if (thick > 0)
             {
-                string BaseKey(int i) => gSrc[i].key;
-                var edgeCount = new Dictionary<string, int>();
-                string EK(int a, int b) { var ka = BaseKey(a); var kb = BaseKey(b); return string.CompareOrdinal(ka, kb) < 0 ? ka + "#" + kb : kb + "#" + ka; }
-                for (int t = 0; t < tri3.Length; t += 3)
-                    for (int k = 0; k < 3; k++)
-                    {
-                        var key = EK(tri3[t + k], tri3[t + (k + 1) % 3]);
-                        edgeCount[key] = edgeCount.TryGetValue(key, out var x) ? x + 1 : 1;
-                    }
+                var edges = BoundaryEdges(mainTri, bindTri);
                 var inner = new Dictionary<int, int>();
                 int Inner(int i)
                 {
                     if (inner.TryGetValue(i, out var j)) return j;
-                    j = outPos.Count;
-                    outPos.Add(shape.pos[i] - shape.nrm[i] * thick - (shape.pos[i] - rest[i]));
-                    outNrm.Add(shape.nrm[i]);
-                    outUV.Add(uv[i]);
-                    outW.Add(finalW[i]);
-                    parentOf.Add(i);
+                    j = vPos.Count;
+                    vPos.Add(vPos[i] - vNrm[i] * thick);
+                    vRest.Add(vRest[i] - vNrm[i] * thick);
+                    vNrm.Add(vNrm[i]);
+                    vUV.Add(vUV[i]);
+                    vY.Add(vY[i]);
+                    vW.Add(vW[i]);
+                    vKey.Add("i" + vKey[i]);
+                    vCut.Add(false);
+                    foreach (var dl in vD) dl.Add(dl[i]);
                     inner[i] = j;
                     return j;
                 }
-                for (int t = 0; t < tri3.Length; t += 3)
-                    for (int k = 0; k < 3; k++)
-                    {
-                        int a = tri3[t + k], b = tri3[t + (k + 1) % 3], o = tri3[t + (k + 2) % 3];
-                        if (edgeCount[EK(a, b)] != 1) continue;
-                        int a2 = Inner(a), b2 = Inner(b);
-                        var pa = shape.pos[a]; var pb = shape.pos[b];
-                        var pb2 = pb - shape.nrm[b] * thick;
-                        var eOut = (pa + pb) * 0.5f - shape.pos[o];
-                        var n = Vector3.Cross(pb - pa, pb2 - pa);
-                        if (Vector3.Dot(n, eOut) >= 0)
-                        {
-                            outTri.AddRange(new[] { a, b, b2, a, b2, a2 });
-                        }
-                        else
-                        {
-                            outTri.AddRange(new[] { a, b2, b, a, a2, b2 });
-                        }
-                    }
+                foreach (var (a, b, o) in edges)
+                {
+                    int a2 = Inner(a), b2 = Inner(b);
+                    var pa = vPos[a]; var pb = vPos[b];
+                    var pb2 = pb - vNrm[b] * thick;
+                    var eOut = (pa + pb) * 0.5f - vPos[o];
+                    var n = Vector3.Cross(pb - pa, pb2 - pa);
+                    var dst = IsBindingEdge(a, b) ? bindTri : mainTri;
+                    if (Vector3.Dot(n, eOut) >= 0) dst.AddRange(new[] { a, b, b2, a, b2, a2 });
+                    else dst.AddRange(new[] { a, b2, b, a, a2, b2 });
+                }
             }
 
             // --- メッシュの座標へ戻す ---
-            int nOut = outPos.Count;
+            int nOut = vRest.Count;
             var mv = new Vector3[nOut];
             var mn = new Vector3[nOut];
             var inv = new Matrix4x4[nOut];
             for (int i = 0; i < nOut; i++)
             {
-                inv[i] = Blend(M, outW[i]).inverse;
-                mv[i] = inv[i].MultiplyPoint3x4(outPos[i]);
-                mn[i] = inv[i].MultiplyVector(outNrm[i]).normalized;
+                inv[i] = Blend(M, vW[i]).inverse;
+                mv[i] = inv[i].MultiplyPoint3x4(vRest[i]);
+                mn[i] = inv[i].MultiplyVector(vNrm[i]).normalized;
             }
             var outMesh = new Mesh { name = c.name + "_" + mesh.name };
             if (nOut > 65000) outMesh.indexFormat = IndexFormat.UInt32;
             outMesh.vertices = mv;
             outMesh.normals = mn;
-            outMesh.uv = outUV.ToArray();
-            outMesh.boneWeights = outW.ToArray();
+            outMesh.uv = vUV.ToArray();
+            outMesh.boneWeights = vW.ToArray();
             outMesh.bindposes = bindposes;
-            outMesh.SetTriangles(outTri, 0);
+            res.hasBinding = c.binding;
+            outMesh.subMeshCount = c.binding ? 2 : 1;
+            outMesh.SetTriangles(mainTri, 0);
+            if (c.binding) outMesh.SetTriangles(bindTri, 1);
             for (int s = 0; s < shapeDeltas.Count; s++)
             {
                 var d = new Vector3[nOut];
-                for (int i = 0; i < nOut; i++) d[i] = inv[i].MultiplyVector(shapeDeltas[s][parentOf[i]]);
+                for (int i = 0; i < nOut; i++) d[i] = inv[i].MultiplyVector(vD[s][i]);
                 outMesh.AddBlendShapeFrame(res.shapeNames[s], 100f, d, null, null);
             }
             outMesh.RecalculateTangents();

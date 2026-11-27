@@ -15,7 +15,7 @@ namespace BodyFitWear.Editor
         class Entry
         {
             public GameObject go;
-            public Material defaultMaterial;
+            public Material defaultMaterial, defaultBindingMaterial;
             public TopBuildResult result;
         }
 
@@ -107,20 +107,28 @@ namespace BodyFitWear.Editor
             DestroyGo(e);
             e.go = EditorUtility.CreateGameObjectWithHideFlags("BodyFitTop Preview", HideFlags.HideAndDontSave, typeof(SkinnedMeshRenderer));
             var smr = e.go.GetComponent<SkinnedMeshRenderer>();
-            var mat = c.material;
-            if (mat == null)
-            {
-                if (e.defaultMaterial == null)
-                {
-                    e.defaultMaterial = TopRenderer.CreateDefaultMaterial(c);
-                    e.defaultMaterial.hideFlags = HideFlags.HideAndDontSave;
-                }
-                TopRenderer.UpdateDefaultMaterial(e.defaultMaterial, c);
-                mat = e.defaultMaterial;
-            }
+            var mat = c.material != null ? c.material : DefaultMaterial(ref e.defaultMaterial, c, r, false);
+            var bindMat = c.bindingMaterial != null ? c.bindingMaterial : DefaultMaterial(ref e.defaultBindingMaterial, c, r, true);
             r.mesh.hideFlags = HideFlags.HideAndDontSave;
-            TopRenderer.Apply(smr, r, mat);
+            TopRenderer.Apply(smr, r, mat, bindMat);
             SceneView.RepaintAll();
+        }
+
+        static Material DefaultMaterial(ref Material m, BodyFitTop c, TopBuildResult r, bool binding)
+        {
+            if (m == null)
+            {
+                m = TopRenderer.CreateDefaultMaterial(c, binding);
+                m.hideFlags = HideFlags.HideAndDontSave;
+            }
+            TopRenderer.UpdateDefaultMaterial(m, c, binding, FabricTextures.GetPreview(c.pattern), r.uvMeters);
+            return m;
+        }
+
+        static void DestroyMaterials(Entry e)
+        {
+            if (e.defaultMaterial != null) Object.DestroyImmediate(e.defaultMaterial);
+            if (e.defaultBindingMaterial != null) Object.DestroyImmediate(e.defaultBindingMaterial);
         }
 
         static void DestroyGo(Entry e)
@@ -138,7 +146,7 @@ namespace BodyFitWear.Editor
         {
             if (ReferenceEquals(c, null) || !entries.TryGetValue(c, out var e)) return;
             DestroyGo(e);
-            if (e.defaultMaterial != null) Object.DestroyImmediate(e.defaultMaterial);
+            DestroyMaterials(e);
             entries.Remove(c);
         }
 
@@ -147,7 +155,7 @@ namespace BodyFitWear.Editor
             foreach (var e in entries.Values)
             {
                 DestroyGo(e);
-                if (e.defaultMaterial != null) Object.DestroyImmediate(e.defaultMaterial);
+                DestroyMaterials(e);
             }
             entries.Clear();
             dirty.Clear();

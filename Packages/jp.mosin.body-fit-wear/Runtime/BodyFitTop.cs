@@ -3,6 +3,25 @@ using UnityEngine;
 
 namespace BodyFitWear
 {
+    /// <summary>マテリアル未指定時の質感</summary>
+    public enum FabricFinish
+    {
+        /// <summary>布（つや消し）</summary>
+        Matte,
+        /// <summary>つやのある伸縮素材（ピチスーツ風）。反射・ハイライト・リムライトを強める</summary>
+        Glossy,
+    }
+
+    /// <summary>マテリアル未指定時の生地の凹凸</summary>
+    public enum FabricPattern
+    {
+        None,
+        /// <summary>縦の畝（リブ編み）</summary>
+        Rib,
+        /// <summary>V 字の編み目（天竺編み）</summary>
+        Knit,
+    }
+
     /// <summary>
     /// アバターの素体のメッシュから、タンクトップのメッシュを作る。アバターの中の GameObject に付ける。
     /// 範囲の値は、首（Neck）〜腰（Hips）の長さと肩幅（UpperArm の位置）に対する割合で指定するので、
@@ -51,6 +70,45 @@ namespace BodyFitWear
 
         [Tooltip("マテリアル未指定時の色")]
         public Color color = new Color(0.95f, 0.95f, 0.95f, 1f);
+
+        [Tooltip("マテリアル未指定時の質感")]
+        public FabricFinish finish = FabricFinish.Matte;
+
+        [Tooltip("マテリアル未指定時の生地の凹凸（ノーマルマップ）")]
+        public FabricPattern pattern = FabricPattern.None;
+
+        [Tooltip("生地の凹凸の 1 目の幅（mm）")]
+        [Range(1f, 20f)] public float patternSize = 3f;
+
+        [Tooltip("生地の凹凸の強さ")]
+        [Range(0f, 2f)] public float patternStrength = 0.6f;
+
+        [Tooltip("首回り・袖ぐりに縁取りを付ける（別のマテリアルの帯）")]
+        public bool binding = false;
+
+        [Tooltip("縁取りの幅（mm）")]
+        [Range(1f, 30f)] public float bindingWidth = 6f;
+
+        [Tooltip("裾にも縁取りを付ける")]
+        public bool bindingHem = false;
+
+        [Tooltip("縁取りのマテリアル。未指定時は縁取りの色で lilToon のマテリアルを作る（質感は本体と同じ）")]
+        public Material bindingMaterial;
+
+        [Tooltip("縁取りのマテリアル未指定時の色")]
+        public Color bindingColor = new Color(0.2f, 0.22f, 0.3f, 1f);
+
+        [Tooltip("Expression Menu に表示の切り替えを足す（Modular Avatar）")]
+        public bool menuToggle = false;
+
+        [Tooltip("メニューの名前。空ならこの GameObject の名前")]
+        public string menuName = "";
+
+        [Tooltip("最初から着ている（メニューの初期値をオン）")]
+        public bool menuDefaultOn = true;
+
+        [Tooltip("アバターを変えても切り替えの状態を残す")]
+        public bool menuSaved = true;
 
         [Tooltip("素体のシェイプキーを写し、素体と同じ値で動かす（Modular Avatar の Blendshape Sync）")]
         public bool syncBlendShapes = true;

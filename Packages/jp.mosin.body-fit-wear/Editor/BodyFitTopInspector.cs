@@ -41,8 +41,50 @@ namespace BodyFitWear.Editor
 
             Header("マテリアル");
             Prop(nameof(BodyFitTop.material), "マテリアル");
-            if (serializedObject.FindProperty(nameof(BodyFitTop.material)).objectReferenceValue == null)
+            bool noMaterial = serializedObject.FindProperty(nameof(BodyFitTop.material)).objectReferenceValue == null;
+            bool binding = serializedObject.FindProperty(nameof(BodyFitTop.binding)).boolValue;
+            bool noBindingMaterial = serializedObject.FindProperty(nameof(BodyFitTop.bindingMaterial)).objectReferenceValue == null;
+            if (noMaterial || (binding && noBindingMaterial))
+                Prop(nameof(BodyFitTop.finish), "質感（未指定時）");
+            if (noMaterial)
+            {
                 Prop(nameof(BodyFitTop.color), "色（未指定時）");
+                Prop(nameof(BodyFitTop.pattern), "生地の凹凸（未指定時）");
+                if (serializedObject.FindProperty(nameof(BodyFitTop.pattern)).enumValueIndex != (int)FabricPattern.None)
+                {
+                    EditorGUI.indentLevel++;
+                    Prop(nameof(BodyFitTop.patternSize), "1 目の幅（mm）");
+                    Prop(nameof(BodyFitTop.patternStrength), "強さ");
+                    EditorGUI.indentLevel--;
+                }
+            }
+            else
+            {
+                EditorGUILayout.HelpBox("UV は胴の周りの角度（U、背中の中心が継ぎ目）と高さ（V）。U・V の 1 は胴の平均の周の長さ。", MessageType.None);
+            }
+
+            Header("縁取り");
+            Prop(nameof(BodyFitTop.binding), "縁取りを付ける");
+            if (binding)
+            {
+                Prop(nameof(BodyFitTop.bindingWidth), "幅（mm）");
+                Prop(nameof(BodyFitTop.bindingHem), "裾にも付ける");
+                Prop(nameof(BodyFitTop.bindingMaterial), "マテリアル");
+                if (noBindingMaterial) Prop(nameof(BodyFitTop.bindingColor), "色（未指定時）");
+            }
+
+            Header("メニュー");
+            Prop(nameof(BodyFitTop.menuToggle), "表示の切り替えを足す");
+            if (serializedObject.FindProperty(nameof(BodyFitTop.menuToggle)).boolValue)
+            {
+#if BFW_MA
+                Prop(nameof(BodyFitTop.menuName), "名前");
+                Prop(nameof(BodyFitTop.menuDefaultOn), "最初から着ている");
+                Prop(nameof(BodyFitTop.menuSaved), "状態を保存する");
+#else
+                EditorGUILayout.HelpBox("Modular Avatar が無いため使えない", MessageType.Warning);
+#endif
+            }
 
             Header("シェイプキー");
             Prop(nameof(BodyFitTop.syncBlendShapes), "素体と連動");
